@@ -466,8 +466,7 @@ class ClipCloudClient(_Core):
         route: how to pay: "direct" (a ClipCloud API key, default), "api_market" or "apify".
         base_url: another ClipCloud address for the direct route, for example the mirror
             https://clipcloud-rumirror.clipai.pro.
-        soft_id: optional ClipCloud developer referral id, sent on the direct route. For apps built on
-            ClipCloud whose owner joined the referral program; it adds nothing to the user's price.
+        soft_id: Optional ClipCloud referral ID, direct route only. Leave empty if you do not have one.
     """
 
     def __init__(
