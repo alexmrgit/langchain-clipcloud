@@ -111,6 +111,23 @@ def test_mirror_base_url(server: FakeServer, clock: FakeClock) -> None:
     assert str(server.requests[0].url) == "https://clipcloud-rumirror.clipai.pro/api/creation"
 
 
+def test_api_market_busy_proxy_charged_nothing(server: FakeServer, clock: FakeClock) -> None:
+    server.queue(ok({"message": "Service is busy, try again later"}, 503))
+    with pytest.raises(TransientError, match="Nothing was started or charged") as info:
+        client(server, clock, "api_market", "k").start("A fox")
+    assert "may have started" not in str(info.value)
+    assert len(server.requests) == 1
+
+
+def test_api_market_key_never_follows_a_redirect(server: FakeServer, clock: FakeClock) -> None:
+    server.on(
+        lambda r: httpx.Response(302, headers={"location": "https://elsewhere.example/x"}) if r.url.host != "elsewhere.example" else ok({})
+    )
+    with pytest.raises(ClipCloudError):
+        client(server, clock, "api_market", "k").start("A fox")
+    assert [r.url.host for r in server.requests] == ["prod.api.market"]
+
+
 def test_apify_start_uses_actor_input(server: FakeServer, clock: FakeClock) -> None:
     server.queue(ok({"data": {"id": "run-1", "defaultDatasetId": "ds-1"}}, 201))
     assert client(server, clock, "apify", "apify_api_t").start("A fox", "anime", count=3, negative_prompt="text") == "run-1"
@@ -249,6 +266,18 @@ def test_api_market_wait_holds_and_does_not_spin(server: FakeServer, clock: Fake
     server.on(lambda r: ok({"success": True, "status": "in_progress"}))
     client(server, clock, "api_market", "k").wait("m-1", 60)
     assert len(server.requests) <= 7
+
+
+def test_short_server_error_does_not_end_the_wait(server: FakeServer, clock: FakeClock) -> None:
+    server.queue(ok({}, 500), ok({}, 500), ok({"success": True, "results": ["https://img/1.webp"]}))
+    assert client(server, clock).wait("c-1", 120).status == "succeeded"
+
+
+def test_bad_id_ends_the_wait_at_once(server: FakeServer, clock: FakeClock) -> None:
+    server.queue(ok({"message": "Invalid id"}, 400))
+    with pytest.raises(ClipCloudError, match="HTTP 400"):
+        client(server, clock).wait("c-1", 120)
+    assert len(server.requests) == 1
 
 
 def test_hard_error_ends_the_wait(server: FakeServer, clock: FakeClock) -> None:

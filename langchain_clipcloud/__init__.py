@@ -6,6 +6,7 @@ from langchain_clipcloud._client import (
     ClipCloudClient,
     ClipCloudError,
     Generation,
+    NotFoundError,
     TransientError,
 )
 from langchain_clipcloud._styles import STYLES
@@ -28,6 +29,7 @@ __all__ = [
     "ClipCloudImageGenerator",
     "ClipCloudToolkit",
     "Generation",
+    "NotFoundError",
     "TransientError",
     "__version__",
 ]

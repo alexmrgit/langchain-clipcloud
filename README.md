@@ -57,7 +57,9 @@ Cost: 1.9 credits ($0.0048).
 
 *The image this exact call made.*
 
-Called with a tool call (as an agent does), the tool returns a `ToolMessage`: `content` is that text, `artifact` is a dict with `creation_id`, `status`, `image_urls`, `files`, `censored`, `cost_usd`, `cost_credits` and `free_images_used`.
+Called with a tool call (as an agent does), the tool returns a `ToolMessage`: `content` is that text, `artifact` is a dict with `creation_id`, `status`, `image_urls`, `files`, `censored`, `cost_usd`, `cost_credits`, `free_images_used` and `message`.
+
+Without `save_dir` the tool returns only the ClipCloud links. They are temporary (they work for at least an hour), so set `save_dir` or download the images soon.
 
 In an agent:
 
@@ -104,7 +106,7 @@ ClipCloudGetImage(save_dir="images").invoke({"creation_id": "0b6c2f9e-...", "wai
 | `base_url` | ClipCloud | the direct route can use the mirror `https://clipcloud-rumirror.clipai.pro` |
 | `soft_id` | none | see below |
 
-**soft_id.** ClipCloud has a developer referral program: an app that sends its owner's `soft_id` earns the owner 10% of what the app's users spend, at no extra cost to them. This package sends no `soft_id` by default. If you build an app on these tools and joined the program, pass `soft_id=<your id>` (direct route only).
+**soft_id.** Optional ClipCloud referral ID, direct route only. The package sends none unless you pass `soft_id=`. Leave it empty if you do not have one.
 
 ## Plain clients
 
@@ -130,7 +132,7 @@ make test lint
 CLIPCLOUD_API_KEY=clip-... make integration_test
 ```
 
-Unit tests mock HTTP with `httpx.MockTransport` and include LangChain's standard `ToolsUnitTests`. Integration tests run LangChain's `ToolsIntegrationTests` and live calls on each route whose key is set; they make a few `lowquality` images (about $0.0005 each).
+Unit tests mock HTTP with `httpx.MockTransport` and include LangChain's standard `ToolsUnitTests`. Integration tests run LangChain's `ToolsIntegrationTests` and live calls on each route whose key is set; they make a few `lowquality` images (about $0.0005 each with a ClipCloud key, $0.001 on api.market, $0.002 on Apify).
 
 ## Links
 

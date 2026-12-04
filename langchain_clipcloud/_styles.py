@@ -21,7 +21,7 @@ STYLES: dict[str, tuple[int, int, str]] = {
     "standard-2-FullHD": (1536, 1024, "alternative model, wide Full HD"),
     "photorealistic-1": (1280, 1024, "realistic photo"),
     "photo-horizontal": (2560, 1408, "large wide photo, landscapes"),
-    "photo-portrait": (896, 1152, "portrait photo of a person"),
+    "photo-portrait": (1152, 896, "photo of a person"),
     "anime": (1024, 1024, "anime"),
     "illustration": (1024, 1024, "book illustration"),
     "aquarelle": (1024, 1024, "watercolor"),

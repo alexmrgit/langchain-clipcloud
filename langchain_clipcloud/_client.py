@@ -67,6 +67,17 @@ class TransientError(ClipCloudError):
     """A temporary problem (network, 429, 502-504). The generation may still be fine: check again later."""
 
 
+class NotFoundError(ClipCloudError):
+    """ClipCloud could not return the generation (HTTP 400, 404 or 500). A 500 can also be a short server error."""
+
+    def __init__(self, message: str, status: int) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+SERVER_ERRORS_ALLOWED = 2  #: how many 500 answers in a row a wait accepts as temporary
+
+
 @dataclass
 class Generation:
     """State of one generation.
@@ -309,6 +320,13 @@ class _Core:
             return creation_id, float(usd) if isinstance(usd, (int, float)) else None
         if 400 <= reply.status < 500 and reply.status != 429:
             raise self._failure(reply, "Could not start the generation")
+        if self.route == "api_market" and reply.status in (429, 503):
+            # The api.market proxy answers 429 or 503 before it creates anything: no generation, no charge.
+            msg = _error_text(reply.body)
+            raise TransientError(
+                f"api.market is busy (HTTP {reply.status}). Nothing was started or charged. Try again in a minute."
+                + (f" {_sentence(msg)}" if msg else "")
+            )
         # 429, 5xx or an odd answer after the request arrived: a generation may exist.
         raise ClipCloudError(f"ClipCloud gave an unexpected answer to the request (HTTP {reply.status}). {_MAYBE_STARTED}")
 
@@ -347,10 +365,11 @@ class _Core:
             raise self._failure(reply, "Could not check the generation")
         if reply.status in (400, 404, 500):
             msg = _error_text(b)
-            raise ClipCloudError(
+            raise NotFoundError(
                 f"Generation {creation_id} was not found (HTTP {reply.status}{': ' + msg if msg else ''}). "
                 "Use the creation_id exactly as returned. Do not start a new generation because of this: "
-                "it may still be running, try again later."
+                "it may still be running, try again later.",
+                reply.status,
             )
         if reply.status != 200:
             raise self._failure(reply, "Could not check the generation")
@@ -463,7 +482,8 @@ class ClipCloudClient(_Core):
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         super().__init__(api_key, route=route, base_url=base_url, soft_id=soft_id)
-        self._http = httpx.Client(transport=transport, follow_redirects=True)
+        # The api.market key is a plain header that a redirect would carry to another host.
+        self._http = httpx.Client(transport=transport, follow_redirects=route != "api_market")
         self._sleep = sleep
         self._clock = clock
 
@@ -522,6 +542,7 @@ class ClipCloudClient(_Core):
         """
         deadline = self._clock() + max(0.0, seconds)
         note = ""
+        server_errors = 0
         n = 0
         while True:
             if self.route == "direct":
@@ -532,8 +553,14 @@ class ClipCloudClient(_Core):
             checked_at = self._clock()
             try:
                 gen = self.check(creation_id, _hold(self.route, deadline - checked_at))
-                note = ""
-            except TransientError as e:
+                note, server_errors = "", 0
+            except ClipCloudError as e:
+                # A 500 is often a short server error: accept a couple in a row before giving up.
+                is_500 = isinstance(e, NotFoundError) and e.status == 500
+                server_errors = server_errors + 1 if is_500 else 0
+                short = is_500 and server_errors <= SERVER_ERRORS_ALLOWED
+                if not isinstance(e, TransientError) and not short:
+                    raise
                 gen, note = Generation(creation_id.strip(), "running"), str(e)
             if gen.status != "running":
                 return gen
@@ -551,7 +578,7 @@ class ClipCloudClient(_Core):
         last = ""
         for _ in range(2):
             try:
-                response = self._http.get(url, headers=self._download_headers(url), timeout=120)
+                response = self._http.get(url, headers=self._download_headers(url), timeout=60, follow_redirects=True)
                 return self._read_download(url, response)
             except TransientError as e:
                 last = str(e)
@@ -575,7 +602,7 @@ class AsyncClipCloudClient(_Core):
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         super().__init__(api_key, route=route, base_url=base_url, soft_id=soft_id)
-        self._http = httpx.AsyncClient(transport=transport, follow_redirects=True)
+        self._http = httpx.AsyncClient(transport=transport, follow_redirects=route != "api_market")
         self._sleep = sleep
         self._clock = clock
 
@@ -623,6 +650,7 @@ class AsyncClipCloudClient(_Core):
     async def wait(self, creation_id: str, seconds: float, *, first_delay: float = 0) -> Generation:
         deadline = self._clock() + max(0.0, seconds)
         note = ""
+        server_errors = 0
         n = 0
         while True:
             if self.route == "direct":
@@ -633,8 +661,14 @@ class AsyncClipCloudClient(_Core):
             checked_at = self._clock()
             try:
                 gen = await self.check(creation_id, _hold(self.route, deadline - checked_at))
-                note = ""
-            except TransientError as e:
+                note, server_errors = "", 0
+            except ClipCloudError as e:
+                # A 500 is often a short server error: accept a couple in a row before giving up.
+                is_500 = isinstance(e, NotFoundError) and e.status == 500
+                server_errors = server_errors + 1 if is_500 else 0
+                short = is_500 and server_errors <= SERVER_ERRORS_ALLOWED
+                if not isinstance(e, TransientError) and not short:
+                    raise
                 gen, note = Generation(creation_id.strip(), "running"), str(e)
             if gen.status != "running":
                 return gen
@@ -651,7 +685,7 @@ class AsyncClipCloudClient(_Core):
         last = ""
         for _ in range(2):
             try:
-                response = await self._http.get(url, headers=self._download_headers(url), timeout=120)
+                response = await self._http.get(url, headers=self._download_headers(url), timeout=60, follow_redirects=True)
                 return self._read_download(url, response)
             except TransientError as e:
                 last = str(e)

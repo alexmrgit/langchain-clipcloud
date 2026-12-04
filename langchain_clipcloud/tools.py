@@ -84,8 +84,7 @@ class _ClipCloudBase(BaseTool):
     base_url: str | None = None
     """Another ClipCloud address for the direct route, for example the mirror https://clipcloud-rumirror.clipai.pro."""
     soft_id: int | None = None
-    """Optional ClipCloud developer referral id (direct route). For apps built on ClipCloud whose owner joined
-    the referral program: it earns the owner 10% of what the app's users spend, at no extra cost to them."""
+    """Optional ClipCloud referral ID (soft_id), direct route only. Leave empty if you do not have one."""
     wait_seconds: float = 120
     """How long one call waits for the images before it returns the creation_id with status "running"."""
     save_dir: str | None = None
@@ -208,8 +207,8 @@ class _ClipCloudBase(BaseTool):
             try:
                 for i, url in enumerate(gen.image_urls):
                     data, ext = await client.download(url)
-                    path = self._file_path(gen, i, ext)
-                    path.write_bytes(data)
+                    path = await asyncio.to_thread(self._file_path, gen, i, ext)  # makes the folder
+                    await asyncio.to_thread(path.write_bytes, data)
                     files.append(str(path))
             except (ClipCloudError, OSError) as e:
                 note = f"Could not save every image: {e} The links still work for a while."
