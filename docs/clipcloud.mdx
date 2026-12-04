@@ -1,0 +1,129 @@
+---
+title: "ClipCloud integration"
+description: "Integrate with the ClipCloud text-to-image tools using LangChain Python."
+---
+
+This guide provides a quick overview for getting started with the ClipCloud [tools](/oss/langchain/tools). ClipCloud makes images from text prompts in 35 styles. For all settings, see the [package README](https://github.com/alexmrgit/langchain-clipcloud#readme).
+
+## Overview
+
+### Details
+
+| Class | Package | Serializable | JS support | Downloads | Version |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| [ClipCloudImageGenerator](https://github.com/alexmrgit/langchain-clipcloud#tools) | [langchain-clipcloud](https://pypi.org/project/langchain-clipcloud/) | ❌ | ❌ | ![PyPI - Downloads](https://img.shields.io/pypi/dm/langchain-clipcloud?style=flat-square&label=%20) | ![PyPI - Version](https://img.shields.io/pypi/v/langchain-clipcloud?style=flat-square&label=%20) |
+
+### Features
+
+- 35 styles: photo, portrait, anime, watercolor, pixel art, pop art, Full HD and 4K.
+- Three tools: generate an image, get a generation by its `creation_id`, check the balance.
+- Sync and async (`invoke` and `ainvoke`).
+- Images can be saved to a folder; the tool returns the file paths and the cost.
+- Pay with a ClipCloud API key (25 free images a day), api.market or Apify.
+
+---
+
+## Setup
+
+To use the ClipCloud tools, get a free ClipCloud API key in the [web panel](https://clipcloud.cliplabs.top/panel/) and install the `langchain-clipcloud` package.
+
+### Credentials
+
+```python Set API key icon="key"
+import getpass
+import os
+
+if "CLIPCLOUD_API_KEY" not in os.environ:
+    os.environ["CLIPCLOUD_API_KEY"] = getpass.getpass("Enter your ClipCloud API key: ")
+```
+
+It's also helpful (but not needed) to set up LangSmith for best-in-class observability/<Tooltip tip="Log each step of a model's execution to debug and improve it">tracing</Tooltip> of your tool calls. To enable automated tracing, set your [LangSmith](/langsmith/observability) API key:
+
+```python Enable tracing icon="flask"
+os.environ["LANGSMITH_API_KEY"] = getpass.getpass("Enter your LangSmith API key: ")
+os.environ["LANGSMITH_TRACING"] = "true"
+```
+
+### Installation
+
+The ClipCloud tools live in the `langchain-clipcloud` package:
+
+<CodeGroup>
+    ```python pip
+    pip install -U langchain-clipcloud
+    ```
+    ```python uv
+    uv add langchain-clipcloud
+    ```
+</CodeGroup>
+
+---
+
+## Instantiation
+
+```python Initialize tool instance icon="robot"
+from langchain_clipcloud import ClipCloudImageGenerator
+
+tool = ClipCloudImageGenerator(save_dir="images", wait_seconds=120)
+```
+
+---
+
+## Invocation
+
+### Directly
+
+The tool takes a `prompt`, a `style` (default `HD-HQ`), an optional `negative_prompt` and a `count` from 1 to 10.
+
+```python Call tool icon="rocket"
+tool.invoke({"prompt": "A red fox in a snowy forest at dawn, soft light", "style": "HD-HQ"})
+```
+
+### As a ToolCall
+
+We can also invoke the tool with a model-generated `ToolCall`, in which case a @[`ToolMessage`] will be returned. Its `artifact` holds the `creation_id`, the image links, the saved files and the cost.
+
+```python ToolCall icon="briefcase"
+model_generated_tool_call = {
+    "args": {"prompt": "A watercolor of a lighthouse at sunset", "style": "aquarelle"},
+    "id": "1",
+    "name": tool.name,
+    "type": "tool_call",
+}
+tool.invoke(model_generated_tool_call)
+```
+
+### Within an agent
+
+```python Agent with tool icon="robot"
+# pip install -qU "langchain[anthropic]" to call the model
+from langchain.agents import create_agent
+from langchain_clipcloud import ClipCloudToolkit
+
+agent = create_agent(
+    model="claude-sonnet-4-6",
+    tools=ClipCloudToolkit(save_dir="images").get_tools(),
+)
+
+agent.invoke(
+    {"messages": [{"role": "user", "content": "Make a pixel art picture of a castle on a hill"}]}
+)
+```
+
+---
+
+## Slow styles
+
+Small styles take 1 to 5 minutes; Full HD and 4K can take 15 minutes or more. When the images are not ready within `wait_seconds`, the generator returns the `creation_id` with status `running`. Call `ClipCloudGetImage` (`clipcloud_get_image`) with that id instead of starting a new generation: every call of the generator starts and charges a new one.
+
+```python Wait for a slow generation icon="clock"
+from langchain_clipcloud import ClipCloudGetImage
+
+ClipCloudGetImage(save_dir="images").invoke({"creation_id": "...", "wait_seconds": 600})
+```
+
+---
+
+## API reference
+
+For all settings, the payment routes and the plain sync and async clients, see the [package README](https://github.com/alexmrgit/langchain-clipcloud#readme) and the [ClipCloud API docs](https://clipcloud.cliplabs.top/docs/).
